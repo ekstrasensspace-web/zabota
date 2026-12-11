@@ -2513,6 +2513,11 @@ except Exception as _e:
     print(f"Не удалось загрузить справочник ангелов: {_e}", flush=True)
 
 ANGEL_TEST_LINK = "https://sverhsposobnosti.com"
+ANGEL_WEBINAR_LINK = "https://superabilityacademy.com/Angel_forma_09.12"
+ANGEL_REPLY_TAIL = (
+    "\n\nНо знать имя — мало. Чтобы ангел начал отвечать, с ним нужно открыть канал связи — "
+    f"это мы и делаем на вебинаре. Приходи 👉 {ANGEL_WEBINAR_LINK}"
+)
 _ANGEL_MONTHS = {
     "янв": 1, "фев": 2, "мар": 3, "апр": 4, "май": 5, "мая": 5, "июн": 6,
     "июл": 7, "авг": 8, "сен": 9, "окт": 10, "ноя": 11, "дек": 12,
@@ -2599,12 +2604,14 @@ def angel_of_soul_reply(text):
             "Добрый день 🌸 29 февраля — особый случай: у рождённых в этот день "
             "свой собственный гений.\n\n"
             f"Узнать, кто он и за что отвечает в твоей жизни 👉 {ANGEL_TEST_LINK}"
+            + ANGEL_REPLY_TAIL
         )
     if mon == 3 and 15 <= day <= 19:
         return (
             "Добрый день 🌸 15–19 марта — эпагоменальные дни, они стоят вне круга 72 ангелов, "
             "ими правят особые гении.\n\n"
             f"Узнать, кто твой и за что отвечает 👉 {ANGEL_TEST_LINK}"
+            + ANGEL_REPLY_TAIL
         )
 
     angel = ANGEL_BY_DATE.get((mon, day))
@@ -2618,6 +2625,7 @@ def angel_of_soul_reply(text):
         f"Добрый день 🌸 Твой Ангел Души — {name}, {title} ✨\n\n"
         "Это только первый слой. В полном тесте — в чём твоя сила, где теневая сторона "
         f"и как с ним работать 👉 {ANGEL_TEST_LINK}"
+        + ANGEL_REPLY_TAIL
     )
 
 def is_financial_spam(text):
