@@ -2515,8 +2515,8 @@ except Exception as _e:
 ANGEL_TEST_LINK = "https://sverhsposobnosti.com"
 ANGEL_WEBINAR_LINK = "https://superabilityacademy.com/Angel_forma_09.12"
 ANGEL_REPLY_TAIL = (
-    "\n\nНо знать имя — мало. Чтобы ангел начал отвечать, с ним нужно открыть канал связи — "
-    f"это мы и делаем на вебинаре. Приходи 👉 {ANGEL_WEBINAR_LINK}"
+    "\n\nНо знать имя — мало. Чтобы ангел начал отвечать, с ним нужно открыть канал связи. "
+    f"Как это сделать — Наталья показывает на вебинаре, запись здесь 👉 {ANGEL_WEBINAR_LINK}"
 )
 _ANGEL_MONTHS = {
     "янв": 1, "фев": 2, "мар": 3, "апр": 4, "май": 5, "мая": 5, "июн": 6,
