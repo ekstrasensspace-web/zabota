@@ -2555,30 +2555,17 @@ _ANGEL_BARE_STOP_MARKERS = (
     "рассрочк", "доступ", "эфир", "вебинар", "зум", "zoom", "занятие", "урок", "запись",
     "марафон", "ступен", "клуб", "вебинар", "ссылк", "пароль", "логин", "почт",
 )
-_ANGEL_BARE_FILLER = re.compile(
-    r"(добр[ыоа]\w*|утр\w*|день|дня|вечер\w*|ночи|здравствуйте|привет|спасибо|благодарю|"
-    r"пожалуйста|мо[яиё]\w*|дата|рождени\w*|др|г|год\w*|в|р|люблю|наталья|наталия)",
-    re.IGNORECASE,
-)
-
 def _looks_like_bare_birth_date(text):
     """Человек прислал просто дату в ответ на просьбу — это запрос ангела, слово «ангел» не нужно."""
     raw = (text or "").strip()
-    if len(raw) > 90:
+    # Люди пишут дату внутри длинной благодарности или рассказа о себе — это всё равно запрос
+    if len(raw) > 400:
         return False
     low = raw.lower()
     if any(m in low for m in _ANGEL_BARE_STOP_MARKERS):
         return False
     # Нужен четырёхзначный год рождения — он отличает дату рождения от даты события
-    year = re.search(r"\b(19\d{2}|20[0-1]\d)\b", raw)
-    if not year:
-        return False
-    # Убираем саму дату и вежливые слова — должно почти ничего не остаться
-    rest = re.sub(r"[\d.\-/:]+", " ", low)
-    rest = _ANGEL_BARE_FILLER.sub(" ", rest)
-    rest = re.sub(r"[^\w\s]", " ", rest, flags=re.UNICODE)
-    words = [w for w in rest.split() if len(w) > 1]
-    return len(words) <= 2
+    return bool(re.search(r"\b(19\d{2}|20[0-1]\d)\b", raw))
 
 def angel_of_soul_reply(text):
     """«Пожалуйста ангела 16.05.1965» → Ангел Души по справочнику."""
