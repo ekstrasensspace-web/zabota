@@ -2528,37 +2528,60 @@ _ANGEL_MONTHS = {
     "июл": 7, "авг": 8, "сен": 9, "окт": 10, "ноя": 11, "дек": 12,
 }
 
-def parse_birth_date(text):
-    """Достаём дату рождения из сообщения. Возвращает (месяц, день) или None."""
+# Порядок важен: год впереди проверяем первым, иначе прочтём день и месяц наоборот.
+# has_year — есть ли в самой записи год; по нему отличаем перечень дат от случайных чисел.
+_ANGEL_DATE_PATTERNS = (
+    # 1967 07 16 — год впереди
+    (re.compile(r"(?<!\d)(19\d{2}|20[0-2]\d)\s*[.\-/ ]\s*(\d{1,2})\s*[.\-/ ]\s*(\d{1,2})(?!\d)"),
+     "ymd", True),
+    # 16.05.1965 / 16-05-1965 / 16/05/65 — пробелы вокруг точек и запятая вместо точки
+    (re.compile(r"\b(\d{1,2})\s*[.,\-/]\s*(\d{1,2})(?:\s*[.,\-/ ]\s*(\d{2,4}))?\b"),
+     "dmy", None),
+    # 21 02 1959 — через пробелы; год обязателен, иначе это просто два числа
+    (re.compile(r"\b(\d{1,2})\s+(\d{1,2})\s+(\d{4})\b"), "dmy", True),
+    # 03071969 — слитно, без разделителей; ровно 8 цифр, иначе это номер или код
+    (re.compile(r"(?<!\d)(\d{2})(\d{2})(19\d{2}|20[0-2]\d)(?!\d)"), "dmy", True),
+    # 16 мая 1965 / 3 января
+    (re.compile(r"\b(\d{1,2})\s+([а-яё]{3,})(?:\s+(\d{2,4}))?", re.IGNORECASE), "dname", None),
+)
+
+def parse_birth_dates(text, limit=5):
+    """Все даты рождения из сообщения: [(месяц, день, есть_ли_год), ...] в порядке появления."""
     raw = (text or "").strip()
     if not raw:
-        return None
-    # 16.05.1965 / 16-05-1965 / 16/05/65 — люди ставят пробелы вокруг точек: «29. 08.1974»
-    m = re.search(r"\b(\d{1,2})\s*[.\-/]\s*(\d{1,2})(?:\s*[.\-/]\s*(\d{2,4}))?\b", raw)
-    if m:
-        day, mon = int(m.group(1)), int(m.group(2))
-        if 1 <= day <= 31 and 1 <= mon <= 12:
-            return (mon, day)
-    # 21 02 1959 — через пробелы; год обязателен, иначе это просто два числа
-    m = re.search(r"\b(\d{1,2})\s+(\d{1,2})\s+(\d{4})\b", raw)
-    if m:
-        day, mon = int(m.group(1)), int(m.group(2))
-        if 1 <= day <= 31 and 1 <= mon <= 12:
-            return (mon, day)
-    # 03071969 — слитно, без разделителей; ровно 8 цифр, иначе это номер или код
-    m = re.search(r"(?<!\d)(\d{2})(\d{2})(19\d{2}|20[0-2]\d)(?!\d)", raw)
-    if m:
-        day, mon = int(m.group(1)), int(m.group(2))
-        if 1 <= day <= 31 and 1 <= mon <= 12:
-            return (mon, day)
-    # 16 мая 1965 / 3 января
-    m = re.search(r"\b(\d{1,2})\s+([а-яё]{3,})", raw.lower())
-    if m:
-        day = int(m.group(1))
-        mon = _ANGEL_MONTHS.get(m.group(2)[:3])
-        if mon and 1 <= day <= 31:
-            return (mon, day)
-    return None
+        return []
+    found = []
+    for pattern, kind, forced_year in _ANGEL_DATE_PATTERNS:
+        for m in pattern.finditer(raw):
+            if kind == "ymd":
+                mon, day = int(m.group(2)), int(m.group(3))
+            elif kind == "dmy":
+                day, mon = int(m.group(1)), int(m.group(2))
+            else:
+                day = int(m.group(1))
+                mon = _ANGEL_MONTHS.get(m.group(2).lower()[:3])
+                if not mon:
+                    continue
+            if not (1 <= day <= 31 and 1 <= mon <= 12):
+                continue
+            has_year = forced_year if forced_year is not None else bool(m.group(3))
+            found.append((m.start(), m.end(), mon, day, has_year))
+    # При равном начале берём самое длинное совпадение, перекрывающиеся отбрасываем
+    found.sort(key=lambda x: (x[0], -(x[1] - x[0])))
+    out, busy_until = [], -1
+    for start, stop, mon, day, has_year in found:
+        if start < busy_until:
+            continue
+        busy_until = stop
+        out.append((mon, day, has_year))
+        if len(out) >= limit:
+            break
+    return out
+
+def parse_birth_date(text):
+    """Достаём дату рождения из сообщения. Возвращает (месяц, день) или None."""
+    dates = parse_birth_dates(text, limit=1)
+    return (dates[0][0], dates[0][1]) if dates else None
 
 _ANGEL_BARE_STOP_MARKERS = (
     "оплат", "платеж", "платёж", "перевод", "счет", "счёт", "чек", "возврат", "скидк",
@@ -2576,12 +2599,24 @@ def _looks_like_bare_birth_date(text):
         return False
     # Год рождения отличает дату рождения от даты события: либо полные 19xx/200x,
     # либо короткая запись вида 05.06.67 — её тоже пишут только про себя
-    if re.search(r"\b(19\d{2}|20[0-1]\d)\b", raw):
+    # Границу слова не берём: пишут «1964г.» и «1991года» — буква сразу после года
+    if re.search(r"(?<!\d)(19\d{2}|20[0-1]\d)(?!\d)", raw):
         return True
     if re.search(r"\b\d{1,2}\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{2}\b", raw):
         return True
     # Слитная запись 03071969
     return bool(re.search(r"(?<!\d)\d{2}\d{2}(19\d{2}|20[0-2]\d)(?!\d)", raw))
+
+def _angel_name_for(mon, day):
+    """Короткое «Имя, титул» для даты, либо None — если это не обычный день круга."""
+    angel = ANGEL_BY_DATE.get((mon, day))
+    if not angel:
+        return None
+    title = angel["title"]
+    title = title[0].lower() + title[1:] if title else ""
+    # В каноне есть одноимённые ангелы (Лавия II, Михаэль II) — римская цифра не для клиента
+    name = re.sub(r"\s+(?:i{1,3}|iv|v)$", "", angel["name"].strip(), flags=re.IGNORECASE)
+    return f"{name}, {title}"
 
 def angel_of_soul_reply(text):
     """«Пожалуйста ангела 16.05.1965» → Ангел Души по справочнику."""
@@ -2598,10 +2633,16 @@ def angel_of_soul_reply(text):
     if any(m in normalized for m in course_markers):
         return None
 
-    date = parse_birth_date(text)
-    if not date:
+    dates = parse_birth_dates(text)
+    if not dates:
         return None
-    mon, day = date
+    # Перечисляют себя и близких только полными датами; числа без года в список не берём
+    with_year = [d for d in dates if d[2]]
+    if len(with_year) > 1:
+        multi = _angel_multi_reply(with_year)
+        if multi:
+            return multi
+    mon, day = dates[0][0], dates[0][1]
 
     if (mon, day) == (2, 29):
         return (
@@ -2616,17 +2657,30 @@ def angel_of_soul_reply(text):
             + ANGEL_WEBINAR_CALL
         )
 
-    angel = ANGEL_BY_DATE.get((mon, day))
-    if not angel:
+    named = _angel_name_for(mon, day)
+    if not named:
         return None
-    title = angel["title"]
-    title = title[0].lower() + title[1:] if title else ""
-    # В каноне есть одноимённые ангелы (Лавия II, Михаэль II) — римская цифра не для клиента
-    name = re.sub(r"\s+(?:i{1,3}|iv|v)$", "", angel["name"].strip(), flags=re.IGNORECASE)
-    return (
-        f"Добрый день 🌸 Твой Ангел Души — {name}, {title} ✨"
-        + ANGEL_REPLY_TAIL
-    )
+    return f"Добрый день 🌸 Твой Ангел Души — {named} ✨" + ANGEL_REPLY_TAIL
+
+def _angel_multi_reply(dates):
+    """В сообщении несколько дат — отвечаем списком, по строке на каждую."""
+    lines = []
+    for mon, day, _ in dates:
+        label = f"{day:02d}.{mon:02d}"
+        if (mon, day) == (2, 29):
+            lines.append(f"{label} — особый случай: у рождённых в этот день свой собственный гений")
+        elif mon == 3 and 15 <= day <= 19:
+            lines.append(f"{label} — эпагоменальные дни, ими правят особые гении")
+        else:
+            named = _angel_name_for(mon, day)
+            if not named:
+                continue
+            lines.append(f"{label} — {named} ✨")
+    if not lines:
+        return None
+    if len(lines) == 1:
+        return None  # остальные даты не разобрались — пусть отработает обычная ветка
+    return "Добрый день 🌸 Ангелы Души по вашим датам:\n\n" + "\n".join(lines) + ANGEL_REPLY_TAIL
 
 def is_financial_spam(text):
     """Финансовый спам с уводом в ЛС — удаляется без предупреждения."""
