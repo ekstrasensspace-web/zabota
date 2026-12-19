@@ -5829,7 +5829,77 @@ async def telethon_public_watcher():
             print(f"Telethon public reply error: {exc}", flush=True)
 
     print("Telethon watcher started for public comments", flush=True)
+    try:
+        await backfill_public_angel_replies(tg_client, target_chat, me_id=getattr(me, "id", None))
+    except Exception as exc:
+        # Добор — вещь вспомогательная, из-за него наблюдатель падать не должен
+        print(f"Backfill error: {exc}", flush=True)
     await tg_client.run_until_disconnected()
+
+
+# Сколько времени назад досматриваем комментарии после перезапуска
+BACKFILL_HOURS = int(os.environ.get("BACKFILL_HOURS", "6"))
+BACKFILL_MAX_REPLIES = int(os.environ.get("BACKFILL_MAX_REPLIES", "25"))
+
+async def backfill_public_angel_replies(tg_client, target_chat, me_id=None):
+    """После перезапуска отвечаем на даты, что остались без ответа, пока Роза молчала.
+
+    Берём только расчёт ангела: остальное задним числом слать поздно и незачем.
+    """
+    if BACKFILL_HOURS <= 0:
+        return
+    import datetime as _dt
+
+    try:
+        our_bot_id = int(TELEGRAM_TOKEN.split(":")[0])
+    except (ValueError, IndexError):
+        our_bot_id = None
+    # Кто считается «уже ответил»: сама Роза, аккаунт наблюдателя и админы
+    responders = {i for i in (our_bot_id, me_id) if i} | set(ADMIN_IDS or ())
+
+    cutoff = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(hours=BACKFILL_HOURS)
+    recent = []
+    async for msg in tg_client.iter_messages(target_chat, limit=400):
+        if msg.date and msg.date < cutoff:
+            break
+        recent.append(msg)
+
+    answered = set()
+    for msg in recent:
+        reply_to = getattr(msg, "reply_to", None)
+        parent = getattr(reply_to, "reply_to_msg_id", None) if reply_to else None
+        if parent and getattr(msg, "sender_id", None) in responders:
+            answered.add(parent)
+
+    sent = 0
+    for msg in reversed(recent):  # от старых к новым, чтобы ответы шли по порядку
+        if sent >= BACKFILL_MAX_REPLIES:
+            print(f"Backfill: упёрлись в лимит {BACKFILL_MAX_REPLIES}", flush=True)
+            break
+        if msg.id in answered or getattr(msg, "out", False):
+            continue
+        sender_id = getattr(msg, "sender_id", None)
+        if sender_id in responders or sender_id == 777000 or not sender_id:
+            continue
+        text = (msg.raw_text or "").strip()
+        if not text:
+            continue
+        reply = angel_of_soul_reply(text)
+        if not reply:
+            continue
+        if not mark_public_message_processed(PUBLIC_DECODE_CHAT_ID, msg.id):
+            continue
+        try:
+            await asyncio.to_thread(send_bot_message_sync, PUBLIC_DECODE_CHAT_ID, reply, msg.id)
+            sent += 1
+            print(f"Backfill reply sent: message_id={msg.id}", flush=True)
+            await asyncio.to_thread(
+                log_dialog, "Комментарии", sender_id, str(sender_id), text, reply
+            )
+        except Exception as exc:
+            print(f"Backfill reply error (msg={msg.id}): {exc}", flush=True)
+        await asyncio.sleep(2)  # не упираемся в лимиты Telegram
+    print(f"Backfill: досмотрено {len(recent)} комментариев, отправлено {sent}", flush=True)
 
 def run_telethon_watcher():
     """Без наблюдателя комментарии остаются без ответа — поэтому поднимаем его заново."""
