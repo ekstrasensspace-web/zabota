@@ -2514,11 +2514,18 @@ except Exception as _e:
 
 ANGEL_TEST_LINK = "https://sverhsposobnosti.com"
 # 18.12.2026: из ответа про ангела ссылку на тест убрали — в комментариях зовём только на вебинар
-ANGEL_WEBINAR_LINK = "https://superabilityacademy.com/Angel_forma_09.12"
-ANGEL_REPLY_TAIL = (
-    "\n\nНо знать имя — мало. Чтобы ангел начал отвечать, с ним нужно открыть канал связи. "
-    f"Как это сделать — Наталья показывает на вебинаре, запись здесь 👉 {ANGEL_WEBINAR_LINK}"
+ANGEL_WEBINAR_LINK = (
+    "https://superabilityacademy.com/web_angel_registration"
+    "?utm_source=youtube&utm_medium=chraniteli&utm_term=dec19"
 )
+# Общая часть приглашения — без первой фразы, она своя в каждом случае
+ANGEL_WEBINAR_CALL = (
+    "Нужно соединиться с ангелами. Регистрируйся на вебинар. Мы будем разрешать ваши "
+    "неразрешимые ситуации и очищать дорогу на весь 2027 год 23 декабря в 10:00 мск. "
+    "Ваши Ангелы ждут когда вы к ним обратитесь.\n"
+    f"{ANGEL_WEBINAR_LINK}"
+)
+ANGEL_REPLY_TAIL = f"\n\nНо узнать имя недостаточно, {ANGEL_WEBINAR_CALL[0].lower()}{ANGEL_WEBINAR_CALL[1:]}"
 _ANGEL_MONTHS = {
     "янв": 1, "фев": 2, "мар": 3, "апр": 4, "май": 5, "мая": 5, "июн": 6,
     "июл": 7, "авг": 8, "сен": 9, "окт": 10, "ноя": 11, "дек": 12,
@@ -2591,15 +2598,13 @@ def angel_of_soul_reply(text):
         return (
             "Добрый день 🌸 29 февраля — особый случай: у рождённых в этот день "
             "свой собственный гений.\n\n"
-            "Кто он и как открыть с ним канал связи — Наталья разбирает на вебинаре, "
-            f"запись здесь 👉 {ANGEL_WEBINAR_LINK}"
+            + ANGEL_WEBINAR_CALL
         )
     if mon == 3 and 15 <= day <= 19:
         return (
             "Добрый день 🌸 15–19 марта — эпагоменальные дни, они стоят вне круга 72 ангелов, "
             "ими правят особые гении.\n\n"
-            "Кто твой и как открыть с ним канал связи — Наталья разбирает на вебинаре, "
-            f"запись здесь 👉 {ANGEL_WEBINAR_LINK}"
+            + ANGEL_WEBINAR_CALL
         )
 
     angel = ANGEL_BY_DATE.get((mon, day))
