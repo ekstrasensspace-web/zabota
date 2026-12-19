@@ -2533,14 +2533,20 @@ def parse_birth_date(text):
     raw = (text or "").strip()
     if not raw:
         return None
-    # 16.05.1965 / 16-05-1965 / 16/05/65
-    m = re.search(r"\b(\d{1,2})[.\-/](\d{1,2})(?:[.\-/](\d{2,4}))?\b", raw)
+    # 16.05.1965 / 16-05-1965 / 16/05/65 — люди ставят пробелы вокруг точек: «29. 08.1974»
+    m = re.search(r"\b(\d{1,2})\s*[.\-/]\s*(\d{1,2})(?:\s*[.\-/]\s*(\d{2,4}))?\b", raw)
     if m:
         day, mon = int(m.group(1)), int(m.group(2))
         if 1 <= day <= 31 and 1 <= mon <= 12:
             return (mon, day)
     # 21 02 1959 — через пробелы; год обязателен, иначе это просто два числа
     m = re.search(r"\b(\d{1,2})\s+(\d{1,2})\s+(\d{4})\b", raw)
+    if m:
+        day, mon = int(m.group(1)), int(m.group(2))
+        if 1 <= day <= 31 and 1 <= mon <= 12:
+            return (mon, day)
+    # 03071969 — слитно, без разделителей; ровно 8 цифр, иначе это номер или код
+    m = re.search(r"(?<!\d)(\d{2})(\d{2})(19\d{2}|20[0-2]\d)(?!\d)", raw)
     if m:
         day, mon = int(m.group(1)), int(m.group(2))
         if 1 <= day <= 31 and 1 <= mon <= 12:
@@ -2568,8 +2574,14 @@ def _looks_like_bare_birth_date(text):
     low = raw.lower()
     if any(m in low for m in _ANGEL_BARE_STOP_MARKERS):
         return False
-    # Нужен четырёхзначный год рождения — он отличает дату рождения от даты события
-    return bool(re.search(r"\b(19\d{2}|20[0-1]\d)\b", raw))
+    # Год рождения отличает дату рождения от даты события: либо полные 19xx/200x,
+    # либо короткая запись вида 05.06.67 — её тоже пишут только про себя
+    if re.search(r"\b(19\d{2}|20[0-1]\d)\b", raw):
+        return True
+    if re.search(r"\b\d{1,2}\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{2}\b", raw):
+        return True
+    # Слитная запись 03071969
+    return bool(re.search(r"(?<!\d)\d{2}\d{2}(19\d{2}|20[0-2]\d)(?!\d)", raw))
 
 def angel_of_soul_reply(text):
     """«Пожалуйста ангела 16.05.1965» → Ангел Души по справочнику."""
