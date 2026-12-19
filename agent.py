@@ -5766,10 +5766,21 @@ async def telethon_public_watcher():
     await tg_client.run_until_disconnected()
 
 def run_telethon_watcher():
-    try:
-        asyncio.run(telethon_public_watcher())
-    except Exception as exc:
-        print(f"Telethon watcher crashed: {exc}", flush=True)
+    """Без наблюдателя комментарии остаются без ответа — поэтому поднимаем его заново."""
+    if not TELEGRAM_API_ID or not TELEGRAM_API_HASH or not TELETHON_SESSION:
+        print("Telethon watcher disabled: TELEGRAM_API_ID/API_HASH/TELETHON_SESSION не заданы", flush=True)
+        return
+    delay = 15
+    while True:
+        started = time.time()
+        try:
+            asyncio.run(telethon_public_watcher())
+            print("Telethon watcher остановился — перезапускаем", flush=True)
+        except Exception as exc:
+            print(f"Telethon watcher crashed: {exc} — перезапускаем", flush=True)
+        # Если наблюдатель прожил больше пяти минут, обрыв был случайным — ждать долго незачем
+        delay = 15 if time.time() - started > 300 else min(delay * 2, 300)
+        time.sleep(delay)
 
 async def notify_admin(context, user_id, user_name, user_message, bot_reply=None, attention_reason=None):
     """Отправляет диалог в канал мониторинга."""
