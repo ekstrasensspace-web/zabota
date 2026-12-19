@@ -2514,10 +2514,7 @@ except Exception as _e:
 
 ANGEL_TEST_LINK = "https://sverhsposobnosti.com"
 # 18.12.2026: из ответа про ангела ссылку на тест убрали — в комментариях зовём только на вебинар
-ANGEL_WEBINAR_LINK = (
-    "https://superabilityacademy.com/web_angel_registration"
-    "?utm_source=youtube&utm_medium=chraniteli&utm_term=dec19"
-)
+ANGEL_WEBINAR_LINK = "https://superabilityacademy.com/web_angel_registration"
 # Общая часть приглашения — без первой фразы, она своя в каждом случае
 ANGEL_WEBINAR_CALL = (
     "Нужно соединиться с ангелами. Регистрируйся на вебинар. Мы будем разрешать ваши "
