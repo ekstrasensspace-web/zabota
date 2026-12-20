@@ -2695,6 +2695,44 @@ def _angel_multi_reply(dates):
         return None  # остальные даты не разобрались — пусть отработает обычная ветка
     return "Добрый день 🌸 Ангелы Души по вашим датам:\n\n" + "\n".join(lines) + ANGEL_REPLY_TAIL
 
+# Вопрос «а будет ли запись» задают двумя способами: прямо про запись
+# и через «я не могу в это время» — ответ один и тот же
+_RECORDING_ASK_MARKERS = (
+    "будет ли запись", "будет запись", "запись будет", "есть ли запись", "есть запись",
+    "останется ли запись", "запись останется", "сохранится запись", "вышлете запись",
+    "пришлёте запись", "пришлете запись", "можно в записи", "посмотреть в записи",
+    "в записи посмотреть",
+)
+_RECORDING_CANT_ATTEND_MARKERS = (
+    "не могу присутствовать", "не смогу присутствовать", "не могу быть на эфир",
+    "не смогу быть на эфир", "не могу в это время", "не смогу в это время",
+    "не могу участвовать", "не смогу участвовать", "не попадаю на эфир",
+    "не успеваю на эфир", "буду на работе", "работаю в это время",
+    "неудобное время", "не подходит время", "не могу в 10", "не смогу в 10",
+)
+
+def webinar_recording_reply(text):
+    """«А если я не могу в это время? Есть ли повторы??» — запись есть, но живёт сутки."""
+    normalized = re.sub(r"\s+", " ", (text or "").lower()).strip()
+    if not normalized or len(normalized) > 400:
+        return None
+    # «Повтор» в коротком вопросе — всегда про эфир, порядок слов у людей любой
+    # Границу слова берём, иначе «повторяю вопрос» прочтётся как вопрос про повтор эфира
+    asks_replay = bool(re.search(r"\bповтор(ы|ов|а|у|е|ам)?\b", normalized)) and len(normalized) <= 160
+    if not asks_replay and not any(
+        m in normalized for m in _RECORDING_ASK_MARKERS + _RECORDING_CANT_ATTEND_MARKERS
+    ):
+        return None
+    # «Запишите меня», «запись на курс» — это просьба записаться, а не вопрос про повтор
+    if any(m in normalized for m in ("запиши меня", "запишите меня", "записаться", "запись на курс", "запись на обучение")):
+        return None
+    return (
+        "Запись будет 🌸 После эфира она открыта 24 часа, потом закрывается — "
+        "посмотреть можно в удобное время в эти сутки.\n\n"
+        "Эфир 23 декабря в 10:00 мск, регистрация здесь:\n"
+        f"{ANGEL_WEBINAR_LINK}"
+    )
+
 def is_financial_spam(text):
     """Финансовый спам с уводом в ЛС — удаляется без предупреждения."""
     normalized = re.sub(r"\s+", " ", (text or "").lower()).strip()
@@ -3594,6 +3632,7 @@ def meditation_link_reply(text):
 def predefined_reply_for_message(text):
     return (
         angel_of_soul_reply(text)
+        or webinar_recording_reply(text)
         or devaluation_boundary_reply(text)
         or other_path_farewell_reply(text)
         or reviews_reply(text)
@@ -5825,8 +5864,11 @@ async def telethon_public_watcher():
         )
 
         angel_reply = angel_of_soul_reply(text)
+        recording_reply = None if angel_reply else webinar_recording_reply(text)
         if angel_reply:
             reply = angel_reply
+        elif recording_reply:
+            reply = recording_reply
         elif looks_like_symbol_decode_request(text) and is_bare_symbol_combo(text):
             reply = await asyncio.to_thread(generate_symbol_decode_reply, text, "ru")
         elif looks_like_public_question(text):
@@ -6211,6 +6253,12 @@ async def handle_public_symbol_decode(update: Update, context: ContextTypes.DEFA
             )
         except Exception:
             pass
+        return
+
+    recording_reply = webinar_recording_reply(user_message)
+    if recording_reply:
+        await reply_text_chunks(message, recording_reply)
+        log_dialog("Комментарии", sender_id, sender_name, user_message, recording_reply)
         return
 
     if looks_like_symbol_decode_request(user_message) and is_bare_symbol_combo(user_message):
