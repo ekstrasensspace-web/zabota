@@ -14,6 +14,10 @@ from telethon import TelegramClient, events
 from telethon.sessions import StringSession
 time.sleep(10)  # Ждём завершения старого процесса
 
+# Время старта процесса: по нему в /test-ai видно, доехала ли свежая сборка.
+# Логи Railway для этого сервиса снаружи не читаются, иначе проверять деплой нечем.
+PROCESS_STARTED_AT = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
+
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("telegram").setLevel(logging.WARNING)
 
@@ -5266,6 +5270,13 @@ def test_ai_endpoint():
         results.append(
             f"<b>Справочник ангелов:</b> ❌ загружено {len(ANGELS_72)} ангелов, {len(ANGEL_BY_DATE)} дат (ожидалось 72/360)"
         )
+
+    results.append(f"<b>Процесс запущен:</b> {PROCESS_STARTED_AT} UTC")
+    _rec = webinar_recording_reply("Есть ли повторы?")
+    results.append(
+        "<b>Ответ про запись эфира:</b> "
+        + (f"✅ {_rec.splitlines()[0]}" if _rec else "❌ нет ответа")
+    )
 
     # Тест Groq: пробуем каждую модель из списка и показываем, какие вообще живы
     if GROQ_API_KEY:
