@@ -5994,7 +5994,7 @@ async def backfill_public_angel_replies(tg_client, target_chat, me_id=None):
         await asyncio.sleep(2)  # не упираемся в лимиты Telegram
     LAST_BACKFILL_INFO = (
         f"{_dt.datetime.now(_dt.timezone.utc):%H:%M} UTC — "
-        f"досмотрено {len(recent)}, без ответа было {len(candidates)}, отправлено {sent}"
+        f"досмотрено {len(recent)}, без ответа было {candidates}, отправлено {sent}"
     )
     print(f"Backfill: досмотрено {len(recent)} комментариев, отправлено {sent}", flush=True)
 
