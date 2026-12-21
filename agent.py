@@ -5272,6 +5272,12 @@ def test_ai_endpoint():
         )
 
     results.append(f"<b>Процесс запущен:</b> {PROCESS_STARTED_AT} UTC")
+    _watcher_on = bool(TELEGRAM_API_ID and TELEGRAM_API_HASH and TELETHON_SESSION)
+    results.append(
+        "<b>Наблюдатель комментариев (Telethon):</b> "
+        + ("✅ включён" if _watcher_on else "❌ выключен — нет API_ID / API_HASH / сессии")
+    )
+    results.append(f"<b>Добор пропущенных дат:</b> {LAST_BACKFILL_INFO}")
     _rec = webinar_recording_reply("Есть ли повторы?")
     results.append(
         "<b>Ответ про запись эфира:</b> "
@@ -5895,13 +5901,18 @@ async def telethon_public_watcher():
             print(f"Telethon public reply error: {exc}", flush=True)
 
     print("Telethon watcher started for public comments", flush=True)
+    global LAST_BACKFILL_INFO
     try:
         await backfill_public_angel_replies(tg_client, target_chat, me_id=getattr(me, "id", None))
     except Exception as exc:
         # Добор — вещь вспомогательная, из-за него наблюдатель падать не должен
+        LAST_BACKFILL_INFO = f"ошибка: {exc}"
         print(f"Backfill error: {exc}", flush=True)
     await tg_client.run_until_disconnected()
 
+
+# Что сделал добор в последний раз — видно в /test-ai, иначе проверять его нечем
+LAST_BACKFILL_INFO = "не запускался"
 
 # Сколько времени назад досматриваем комментарии после перезапуска
 BACKFILL_HOURS = int(os.environ.get("BACKFILL_HOURS", "6"))
@@ -5912,7 +5923,9 @@ async def backfill_public_angel_replies(tg_client, target_chat, me_id=None):
 
     Берём только расчёт ангела: остальное задним числом слать поздно и незачем.
     """
+    global LAST_BACKFILL_INFO
     if BACKFILL_HOURS <= 0:
+        LAST_BACKFILL_INFO = "выключен (BACKFILL_HOURS=0)"
         return
     import datetime as _dt
 
@@ -5938,6 +5951,7 @@ async def backfill_public_angel_replies(tg_client, target_chat, me_id=None):
             answered.add(parent)
 
     sent = 0
+    candidates = 0  # сколько дат добор вообще нашёл — без этого не отличить «нечего слать» от поломки
     for msg in reversed(recent):  # от старых к новым, чтобы ответы шли по порядку
         if sent >= BACKFILL_MAX_REPLIES:
             print(f"Backfill: упёрлись в лимит {BACKFILL_MAX_REPLIES}", flush=True)
@@ -5953,6 +5967,7 @@ async def backfill_public_angel_replies(tg_client, target_chat, me_id=None):
         reply = angel_of_soul_reply(text)
         if not reply:
             continue
+        candidates += 1
         if not mark_public_message_processed(PUBLIC_DECODE_CHAT_ID, msg.id):
             continue
         try:
@@ -5965,6 +5980,10 @@ async def backfill_public_angel_replies(tg_client, target_chat, me_id=None):
         except Exception as exc:
             print(f"Backfill reply error (msg={msg.id}): {exc}", flush=True)
         await asyncio.sleep(2)  # не упираемся в лимиты Telegram
+    LAST_BACKFILL_INFO = (
+        f"{_dt.datetime.now(_dt.timezone.utc):%H:%M} UTC — "
+        f"досмотрено {len(recent)}, без ответа было {len(candidates)}, отправлено {sent}"
+    )
     print(f"Backfill: досмотрено {len(recent)} комментариев, отправлено {sent}", flush=True)
 
 def run_telethon_watcher():
