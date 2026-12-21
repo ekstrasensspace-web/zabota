@@ -6649,11 +6649,18 @@ def telegram_webhook_route():
     if not data:
         return "ok", 200
     update = Update.de_json(data, app.bot)
+    # Telegram ждёт ответ несколько секунд. Раньше мы держали запрос до конца
+    # обработки (25 с) — когда ИИ тормозил или упирался в лимит, Telegram
+    # отваливался по таймауту, а сообщение терялось без следа.
+    # Теперь сразу отвечаем «ок», а ответ пользователю досылаем в фоне.
     future = asyncio.run_coroutine_threadsafe(app.process_update(update), _ptb_loop)
-    try:
-        future.result(timeout=25)
-    except Exception as e:
-        print(f"Telegram webhook process error: {e}", flush=True)
+
+    def _log_update_error(fut):
+        exc = fut.exception()
+        if exc:
+            print(f"Telegram webhook process error: {exc}", flush=True)
+
+    future.add_done_callback(_log_update_error)
     return "ok", 200
 
 async def _init_ptb():
