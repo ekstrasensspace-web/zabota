@@ -1781,6 +1781,26 @@ GROQ_MODELS = (
     "qwen/qwen3.8-27b",
 )
 
+def _groq_retry_seconds(resp):
+    """Через сколько секунд Groq разрешит повтор. None — если не сказал."""
+    header = (resp.headers.get("retry-after") or "").strip()
+    if header:
+        try:
+            return float(header)
+        except ValueError:
+            pass
+    # В теле ответа время пишут словами: "try again in 2m30.5s", "in 45.2s", "in 1h"
+    match = re.search(
+        r"try again in\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:([\d.]+)s)?",
+        resp.text or "",
+        re.IGNORECASE,
+    )
+    if not match or not any(match.groups()):
+        return None
+    hours, minutes, seconds = match.groups()
+    return float(hours or 0) * 3600 + float(minutes or 0) * 60 + float(seconds or 0)
+
+
 def _call_groq_model(model, system_prompt, user_message, max_tokens, headers, url):
     """Один вызов Groq с заданной моделью, 3 попытки при 429."""
     groq_system = system_prompt[:42000] if len(system_prompt) > 42000 else system_prompt
@@ -1797,6 +1817,16 @@ def _call_groq_model(model, system_prompt, user_message, max_tokens, headers, ur
         try:
             resp = requests.post(url, json=body, headers=headers, timeout=30)
             if resp.status_code == 429:
+                # Groq сам пишет, когда лимит освободится. Если ждать дольше
+                # полуминуты — человек в переписке столько не ждёт, уходим сразу,
+                # а не отсиживаем три паузы впустую.
+                retry_after = _groq_retry_seconds(resp)
+                if retry_after is not None and retry_after > 30:
+                    print(
+                        f"Groq {model}: лимит освободится через {retry_after:.0f}с — не ждём",
+                        flush=True,
+                    )
+                    return None
                 wait = 5 * (attempt + 1)
                 print(f"Groq {model} 429 (попытка {attempt+1}/3), ждём {wait}с...", flush=True)
                 if attempt < 2:
@@ -1876,6 +1906,13 @@ def call_gemini(system_prompt, user_message, max_tokens=1024):
             try:
                 resp = requests.post(url, json=body, timeout=30)
                 if resp.status_code == 429:
+                    # Месячный потолок расходов — это не временная заминка:
+                    # он не рассосётся ни через 15 секунд, ни на другой модели.
+                    # Раньше мы всё равно обходили весь список с паузами и
+                    # теряли на этом больше минуты, пока человек ждал ответа.
+                    if "spending cap" in resp.text.lower():
+                        print("Gemini: исчерпан месячный лимит расходов — пропускаем все модели", flush=True)
+                        return None
                     if attempt == 0:
                         print(f"Gemini {model} 429, ждём 15с...", flush=True)
                         time.sleep(15)
