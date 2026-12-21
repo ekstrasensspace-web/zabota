@@ -5270,11 +5270,13 @@ def test_ai_endpoint():
 
     # Справочник 72 ангелов
     if ANGELS_72 and len(ANGEL_BY_DATE) == 360:
-        _probe = angel_of_soul_reply("ангел 16.05.1965")
-        _first = (_probe or "").splitlines()[0] if _probe else "— нет ответа —"
+        _probes = []
+        for _d in ("16.05.1965", "17.03.1976"):
+            _p = angel_of_soul_reply(f"ангел {_d}")
+            _probes.append(f"проба {_d[:5]} → " + ((_p or "").splitlines()[0] if _p else "— нет ответа —"))
         results.append(
             f"<b>Справочник ангелов:</b> ✅ {len(ANGELS_72)} ангелов, {len(ANGEL_BY_DATE)} дат"
-            f"<br><small>проба 16.05 → {_first}</small>"
+            + "".join(f"<br><small>{_t}</small>" for _t in _probes)
         )
     else:
         results.append(
